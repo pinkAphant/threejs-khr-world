@@ -1,0 +1,57 @@
+{
+  "name": "threejs-khr-world",
+  "private": true,
+  "version": "1.0.0",
+  "description": "KHR World — deterministic Kolmogorov island, infinite highway, FIA track, C12 settlements, multi-planet gravity, watercraft buoyancy, and universal KHR_physics_rigid_bodies .glb workbench for Three.js / R3F / Ecctrl.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3003 --host=0.0.0.0",
+    "dev:coop": "VITE_COOP=1 tsx server.ts",
+    "build": "vite build",
+    "build:coop": "VITE_COOP=1 vite build",
+    "preview": "vite preview --port=4175",
+    "lint": "tsc --noEmit",
+    "test": "node --import tsx --test \"tests/**/*.test.ts\"",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.19.2",
+    "@khr3/c12": "^0.4.0",
+    "@khr3/core": "^0.2.22",
+    "@khr3/roads": "^0.1.2",
+    "@pinkaphant/ecctrl": "2.0.4-beta.11",
+    "@pinkaphant/kolmo": "^0.15.1",
+    "@react-three/drei": "^10.7.7",
+    "@react-three/fiber": "^9.6.1",
+    "@react-three/rapier": "^2.2.0",
+    "express": "^5.1.0",
+    "koota": "^0.6.6",
+    "lucide-react": "^0.546.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "three": "0.184.0",
+    "three-mesh-bvh": "^0.10.0",
+    "ws": "^8.18.2",
+    "zustand": "^5.1.0"
+  },
+  "overrides": {
+    "@dimforge/rapier3d-compat": "0.19.2",
+    "@pinkaphant/ecctrl": "2.0.4-beta.11",
+    "three": "0.184.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/vite": "^4.1.18",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.2.16",
+    "@types/react-dom": "^19.2.3",
+    "@types/three": "0.184.0",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^6.1.1",
+    "tailwindcss": "^4.1.18",
+    "tsx": "^4.21.0",
+    "typescript": "^5.8.3",
+    "vite": "^8.3.8"
+  }
+}
