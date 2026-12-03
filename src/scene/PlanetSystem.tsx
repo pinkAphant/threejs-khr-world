@@ -11,7 +11,7 @@ import {
   createPlanetAtmosphereMaterial,
   createPlanetSurfaceMaterial,
   createSphericalWaterMaterial,
-} from "../shaders/dcps2Terrain";
+} from "../shaders/kolmoTerrain";
 
 const NOOP_RAYCAST = () => null;
 

@@ -19,7 +19,7 @@ import { usePartySync } from "./net/usePartySync";
 import { PlanetSystem } from "./scene/PlanetSystem";
 import { PlayerRig } from "./scene/PlayerRig";
 import { TerrainSystem } from "./scene/TerrainSystem";
-import { SUN_DIRECTION } from "./shaders/dcps2Terrain";
+import { SUN_DIRECTION } from "./shaders/kolmoTerrain";
 import { ControlDock, GravitySwitch } from "./ui/ControlDock";
 import { RecipePanel } from "./ui/RecipePanel";
 import { installKhrRuntimeApi } from "./core/runtimeApi";

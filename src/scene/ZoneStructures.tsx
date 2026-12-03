@@ -19,7 +19,7 @@ import {
   type PieceKind,
 } from "@khr3/c12";
 import type { ZonePlacement } from "../core/kolmogorov";
-import { createC12FacadeTexture, createC12PaverTexture } from "../shaders/dcps2Terrain";
+import { createC12FacadeTexture, createC12PaverTexture } from "../shaders/kolmoTerrain";
 
 const DOOR_HINGE_SPEC = { openingWidthM: 0.9, openingHeightM: 2.1 } as const;
 

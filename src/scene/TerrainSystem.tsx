@@ -26,7 +26,7 @@ import {
   createOceanWaterMaterial,
   createRacetrackTexture,
   createRoadTexture,
-} from "../shaders/dcps2Terrain";
+} from "../shaders/kolmoTerrain";
 import {
   C12BatchRenderer,
   PlacedKhrAssembly,
