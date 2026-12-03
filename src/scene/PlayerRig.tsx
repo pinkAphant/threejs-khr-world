@@ -4,13 +4,13 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { ColliderDesc, RigidBodyDesc } from "@dimforge/rapier3d-compat";
 import { Ecctrl, type EcctrlHandle } from "@pinkaphant/ecctrl";
-import type { DroneControlMode, EcctrlVehicleHandle, VehicleInput } from "@pinkaphant/ecctrl/vehicle";
+import type { EcctrlVehicleHandle, VehicleInput } from "@pinkaphant/ecctrl/vehicle";
 import {
   EcctrlCameraControls,
   type EcctrlCameraControlsHandle,
 } from "@pinkaphant/ecctrl/camera";
 import { useCustomGravity } from "@pinkaphant/ecctrl/gravity";
-import { cloneKhrBundle, disposeKhrBundle, type KhrAssetBundle } from "@khr3/core";
+import { cloneKhrBundle, disposeKhrBundle, type KhrAssetBundle, type KhrDroneConfig } from "@khr3/core";
 import { KhrVehicle, type KhrVehicleJointsHandle } from "@khr3/core/vehicle";
 import { useQuery } from "koota/react";
 import type { Entity } from "koota";
@@ -255,7 +255,7 @@ function buildUniversalKhrVehicleInput(
 ): VehicleInput {
   const hasWheels = bundle.wheels.length > 0;
   const hasProps = bundle.propellers.length > 0;
-  const flightMode: DroneControlMode | null = hasProps
+  const flightMode: NonNullable<KhrDroneConfig["controlMode"]> | null = hasProps
     ? (bundle.flightTune?.controlMode ?? bundle.droneTune?.controlMode ?? "VELOCITY")
     : null;
 
@@ -273,14 +273,13 @@ function buildUniversalKhrVehicleInput(
     return {
       forward: k.forward,
       backward: k.backward,
-      strafeLeft: k.leftward,
-      strafeRight: k.rightward,
-      ascend: k.jump,
-      descend: k.descend && !k.forward && !k.backward,
+      rollLeft: k.leftward,
+      rollRight: k.rightward,
+      throttleUp: k.jump || k.run,
+      throttleDown: k.descend && !k.forward && !k.backward,
       brake: k.descend && !k.jump && !k.forward && !k.backward && !k.leftward && !k.rightward,
       yawLeft: k.yawLeft,
       yawRight: k.yawRight,
-      boost: k.run,
     };
   }
 
@@ -299,7 +298,6 @@ function buildUniversalKhrVehicleInput(
       pitchForward: k.forward,
       rollLeft: !grounded && k.leftward,
       rollRight: !grounded && k.rightward,
-      boost: k.run,
     };
   }
 
@@ -311,7 +309,7 @@ function buildUniversalKhrVehicleInput(
     steerLeft: !airborne && k.leftward,
     steerRight: !airborne && k.rightward,
     brake: !airborne && k.descend,
-    throttleUp: k.jump || (hasWheels && !airborne && k.run),
+    throttleUp: k.jump || k.run,
     throttleDown: airborne && k.descend,
     yawLeft: k.yawLeft,
     yawRight: k.yawRight,
@@ -319,7 +317,6 @@ function buildUniversalKhrVehicleInput(
     pitchBackward: airborne && k.backward,
     rollLeft: airborne && k.leftward,
     rollRight: airborne && k.rightward,
-    boost: k.run,
   };
 }
 
@@ -723,7 +720,7 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
       if (!veh) return;
       veh.setMovement({
         forward: k.forward,
-        throttleUp: k.jump,
+        throttleUp: k.jump || k.run,
         throttleDown: k.descend,
         yawLeft: k.yawLeft,
         yawRight: k.yawRight,
@@ -731,7 +728,6 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
         pitchBackward: k.backward,
         rollLeft: k.leftward,
         rollRight: k.rightward,
-        boost: k.run,
       });
       activePos = veh.currPos;
       activeUp = veh.upAxis;
