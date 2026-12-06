@@ -638,7 +638,7 @@ export function TerrainSystem({
             ) : (
               <boxGeometry args={[SIDE_METRES * c12Width, STOREY_METRES * c12Storeys, SIDE_METRES * c12Depth]} />
             )}
-            <meshBasicMaterial color="#38bdf8" transparent opacity={0.32} depthWrite={false} />
+            <meshBasicMaterial color="#38bdf8" transparent opacity={0.2} depthWrite={false} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
           </mesh>
         </group>
       )}

@@ -1732,6 +1732,11 @@ export function createMathCarTemplateBundle(): KhrAssetBundle {
       passenger_seat: [-0.34, 0.56, -0.14],
       exit_left: [1.45, 0.45, 0.05],
     },
+    socketPoses: {
+      driver_seat: { name: "driver_seat", position: [0.34, 0.56, -0.14], quaternion: [0, 0, 0, 1], parentPartName: "chassis" },
+      passenger_seat: { name: "passenger_seat", position: [-0.34, 0.56, -0.14], quaternion: [0, 0, 0, 1], parentPartName: "chassis" },
+      exit_left: { name: "exit_left", position: [1.45, 0.45, 0.05], quaternion: [0, 0, 0, 1], parentPartName: "chassis" },
+    },
     totalDynamicMass,
     centerOfMass: assemblyCom,
     tune: MATH_CAR_TUNE,

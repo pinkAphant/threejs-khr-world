@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
+import { easing } from "maath";
 import { useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { ColliderDesc, RigidBodyDesc } from "@dimforge/rapier3d-compat";
 import { Ecctrl, type EcctrlHandle } from "@pinkaphant/ecctrl";
@@ -200,11 +201,10 @@ function RemotePeerAvatar({ entity }: { entity: Entity }) {
   useFrame((_, dt) => {
     const pose = entity.get(PeerPose);
     if (!pose || !groupRef.current) return;
-    const lerp = 1 - Math.exp(-14 * dt);
-    pose.x += (pose.tx - pose.x) * lerp;
-    pose.y += (pose.ty - pose.y) * lerp;
-    pose.z += (pose.tz - pose.z) * lerp;
-    pose.ry += (pose.try - pose.ry) * lerp;
+    easing.damp(pose, "x", pose.tx, 0.07, dt);
+    easing.damp(pose, "y", pose.ty, 0.07, dt);
+    easing.damp(pose, "z", pose.tz, 0.07, dt);
+    easing.dampAngle(pose, "ry", pose.try, 0.07, dt);
     groupRef.current.position.set(pose.x, pose.y, pose.z);
     groupRef.current.rotation.y = pose.ry;
   });
@@ -337,6 +337,7 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
 
   const peers = useQuery(PeerTag, PeerMeta, PeerPose);
   const ecctrlRef = useRef<EcctrlHandle>(null);
+  const joystickRef = useRef({ x: 0, y: 0 });
   const vehicleRef = useRef<EcctrlVehicleHandle>(null);
   const jointsRef = useRef<KhrVehicleJointsHandle>(null);
   const brakeMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
@@ -820,6 +821,7 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
         backward: k.backward,
         leftward: k.leftward,
         rightward: k.rightward,
+        joystick: joystickRef.current,
         run: k.run,
         jump: k.jump,
       });
@@ -853,7 +855,8 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
 
     if (camCtrlRef.current) {
       if (mode === "planet") {
-        _smoothedUp.lerp(activeUp, 1 - Math.exp(-8 * dt)).normalize();
+        easing.damp3(_smoothedUp, activeUp, 0.125, dt);
+        _smoothedUp.normalize();
         camCtrlRef.current.setUp(_smoothedUp);
       } else if (_smoothedUp.distanceToSquared(_worldUp) > 1e-4) {
         _smoothedUp.set(0, 1, 0);
@@ -917,7 +920,9 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
 
     if (mode === "highway") {
       const currentCz = Math.floor(activePos.z / CHUNK_SIZE);
-      setActiveChunkZ(currentCz);
+      if (useEditorStore.getState().activeChunkZ !== currentCz) {
+        setActiveChunkZ(currentCz);
+      }
     }
 
     if (mode !== "planet" && activePos.y < -32) {

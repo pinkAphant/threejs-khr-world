@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./styles.css";
 import * as THREE from "three";
 import { Canvas, type ThreeEvent } from "@react-three/fiber";
+import { Bvh } from "@react-three/drei";
 import { Ecctrl, type EcctrlHandle } from "@pinkaphant/ecctrl";
 import { EcctrlCameraControls } from "@pinkaphant/ecctrl/camera";
 import {
@@ -361,7 +362,6 @@ function MechanismWorld({
   return (
     <>
       <color attach="background" args={["#9aabb4"]} />
-      <fog attach="fog" args={["#9aabb4", 35, 90]} />
       <hemisphereLight args={["#e8f3f5", "#39464a", 2.2]} />
       <directionalLight position={[-12, 24, 8]} intensity={3.1} color="#fff1d8" castShadow />
       <EcctrlCameraControls minDistance={3} maxDistance={35} maxPolarAngle={Math.PI * 0.49} smoothTime={0.08} />
@@ -479,7 +479,9 @@ export function UrbanMechanismsScene({ embedded = false }: { embedded?: boolean 
             gl={{ antialias: true, powerPreference: "high-performance" }}
           >
             <PhysicsWorld gravity={[0, -9.81, 0]} maxDelta={1 / 60}>
-              <MechanismWorld bundles={bundles} onTelemetry={onTelemetry} />
+              <Bvh firstHitOnly>
+                <MechanismWorld bundles={bundles} onTelemetry={onTelemetry} />
+              </Bvh>
             </PhysicsWorld>
           </Canvas>
         </div>

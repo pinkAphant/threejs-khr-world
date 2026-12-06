@@ -6,8 +6,7 @@ import {
   parseHouseRecipe,
   type HouseRecipe,
 } from "../core/houseRecipes";
-import { ARCHETYPE_SPECS, DEFAULT_LOADOUT, type VehicleArchetypeId } from "@khr3/kolmo";
-import { buildGarageWorldVehicle, loadCustomWorldKhrAsset, UNIVERSAL_WORLD_ACCEPT } from "../core/worldAssetLoader";
+import { WORLD_CAR_PRESETS, buildGarageWorldVehicle, loadCustomWorldKhrAsset, UNIVERSAL_WORLD_ACCEPT } from "../core/worldAssetLoader";
 import { useEditorStore } from "../ecs/world";
 
 export function RecipePanel() {
@@ -22,7 +21,7 @@ export function RecipePanel() {
   const setStatusMessage = useEditorStore((s) => s.setStatusMessage);
   const [recipes, setRecipes] = useState<HouseRecipe[]>(() => listHouseRecipes());
   const [name, setName] = useState("My C12 House");
-  const [archetype, setArchetype] = useState<VehicleArchetypeId>("pickup");
+  const [carPreset, setCarPreset] = useState<string>("pickup");
   const [busy, setBusy] = useState(false);
   const recipeFileRef = useRef<HTMLInputElement>(null);
   const assetFileRef = useRef<HTMLInputElement>(null);
@@ -88,15 +87,15 @@ export function RecipePanel() {
             capturePlacedHouse(name, id);
           })} className="w-full py-1.5 border border-slate-700 text-slate-400 hover:text-white text-left px-2">CAPTURE PLACED C12 MODULES</button>
           <div className="flex gap-1">
-            <select aria-label="Garage vehicle" value={archetype}
-              onChange={e => setArchetype(e.target.value as VehicleArchetypeId)}
+            <select aria-label="Garage vehicle" value={carPreset}
+              onChange={e => setCarPreset(e.target.value)}
               className="min-w-0 flex-1 bg-[#101b24] text-cyan-100 border border-slate-700 px-2">
-              {Object.values(ARCHETYPE_SPECS).map(spec => <option key={spec.id} value={spec.id}>{spec.shortLabel}</option>)}
+              {WORLD_CAR_PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
             <button type="button" disabled={busy} className="border border-cyan-500/50 px-2 py-1.5 text-cyan-200"
               onClick={async () => {
                 setBusy(true);
-                try { registerImportedWorldAsset(await buildGarageWorldVehicle({ ...DEFAULT_LOADOUT, archetype })); }
+                try { registerImportedWorldAsset(await buildGarageWorldVehicle(carPreset)); }
                 catch (error) { setStatusMessage(error instanceof Error ? error.message : String(error)); }
                 finally { setBusy(false); }
               }}>ADD VEHICLE</button>

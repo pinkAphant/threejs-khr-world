@@ -1,4 +1,4 @@
-import type { VehicleLoadout } from "@khr3/kolmo";
+import { compileKolmogorovCarBundle, parseKolmogorovGene } from "@pinkaphant/kolmo/cars";
 import * as THREE from "three";
 import {
   assertSceneIdentityWorldScale,
@@ -41,13 +41,24 @@ export async function loadCustomWorldKhrAsset(file: File): Promise<LoadedWorldKh
   return describeWorldBundle(name, await loadKhrGlb(glb), disposeKhrBundle);
 }
 
-export async function buildGarageWorldVehicle(loadout: VehicleLoadout): Promise<LoadedWorldKhrAsset> {
-  const { buildProceduralVehicle, rigToKhrBundle, disposeRigBundle, ARCHETYPE_SPECS } = await import("@khr3/kolmo");
-  const rig = buildProceduralVehicle(loadout);
-  try {
-    const bundle = rigToKhrBundle(rig);
-    return describeWorldBundle(ARCHETYPE_SPECS[loadout.archetype].label, bundle, disposeRigBundle);
-  } finally { rig.dispose(); }
+export interface WorldCarPreset {
+  id: string;
+  label: string;
+  gene: string;
+}
+
+export const WORLD_CAR_PRESETS: readonly WorldCarPreset[] = [
+  { id: "pickup", label: "Pickup", gene: "0" },
+  { id: "sedan", label: "Sedan", gene: "5" },
+  { id: "rally", label: "Rally Aero", gene: "K" },
+  { id: "baja", label: "Baja Crawler", gene: "e" },
+];
+
+export async function buildGarageWorldVehicle(presetId: string): Promise<LoadedWorldKhrAsset> {
+  const preset = WORLD_CAR_PRESETS.find((p) => p.id === presetId) ?? WORLD_CAR_PRESETS[0]!;
+  const gene = parseKolmogorovGene(preset.gene) ?? 0;
+  const bundle = compileKolmogorovCarBundle(gene);
+  return describeWorldBundle(preset.label, bundle, disposeKhrBundle);
 }
 
 function describeWorldBundle(name: string, bundle: KhrAssetBundle, dispose: (bundle: KhrAssetBundle) => void): LoadedWorldKhrAsset {
@@ -321,6 +332,10 @@ export function createWorldVtolTemplateBundle(): KhrAssetBundle {
     sockets: {
       pilot_seat: [0, 0.62, 0.35],
       exit_left: [1.6, 0.4, 0.2],
+    },
+    socketPoses: {
+      pilot_seat: { name: "pilot_seat", position: [0, 0.62, 0.35], quaternion: [0, 0, 0, 1], parentPartName: "chassis" },
+      exit_left: { name: "exit_left", position: [1.6, 0.4, 0.2], quaternion: [0, 0, 0, 1], parentPartName: "chassis" },
     },
     totalDynamicMass: massKg,
     centerOfMass: solved.centerOfMass,

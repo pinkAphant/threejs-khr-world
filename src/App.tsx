@@ -1,7 +1,8 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { Bvh, OrbitControls } from "@react-three/drei";
+import { easing } from "maath";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PhysicsWorld } from "@khr3/core";
@@ -173,7 +174,7 @@ function AtmosphericSkyDome() {
   );
 }
 
-/** Procedural PMREM studio environment reflection + clean long-horizon aerial fog */
+/** Procedural PMREM studio environment reflection without scene fog */
 function SceneAtmosphere() {
   const mode = useEditorStore((s) => s.mode);
   const { gl, scene } = useThree();
@@ -196,12 +197,7 @@ function SceneAtmosphere() {
           ? "#cfe2f5"
           : "#bdd6ec";
     scene.background = new THREE.Color(bgHex);
-    scene.fog =
-      mode === "planet"
-        ? null
-        : mode === "island"
-          ? new THREE.Fog(bgHex, 3200, 11800)
-          : new THREE.Fog(bgHex, 1150, 3600);
+    scene.fog = null;
   }, [mode, scene]);
 
   return null;
@@ -299,10 +295,8 @@ function TopologyCameraFramer({
 
   useFrame((_, dt) => {
     if (!animActiveRef.current || !orbitRef.current || tool === "play") return;
-    const clampedDt = Math.min(dt, 0.05);
-    const alpha = 1 - Math.exp(-6.5 * clampedDt);
-    camera.position.lerp(goalPosRef.current, alpha);
-    orbitRef.current.target.lerp(goalTargetRef.current, alpha);
+    easing.damp3(camera.position, goalPosRef.current, 0.15, dt);
+    easing.damp3(orbitRef.current.target, goalTargetRef.current, 0.15, dt);
     orbitRef.current.update();
     invalidate();
 
@@ -465,29 +459,31 @@ export function App() {
           )}
 
           <PhysicsWorld gravity={[0, 0, 0]}>
-            {mode === "planet" ? (
-              <PlanetSystem
-                onSpawnReady={handleSpawnReady}
-                onBoatSpawnReady={handleBoatSpawnReady}
-                onPortalPose={handlePortalPose}
-              />
-            ) : (
-              <TerrainSystem
-                onSpawnReady={handleSpawnReady}
-                onBoatSpawnReady={handleBoatSpawnReady}
-                onPortalPose={handlePortalPose}
-                onGroundSamplerReady={handleGroundSamplerReady}
-                setOrbitEnabled={setOrbitEnabled}
-              />
-            )}
+            <Bvh firstHitOnly>
+              {mode === "planet" ? (
+                <PlanetSystem
+                  onSpawnReady={handleSpawnReady}
+                  onBoatSpawnReady={handleBoatSpawnReady}
+                  onPortalPose={handlePortalPose}
+                />
+              ) : (
+                <TerrainSystem
+                  onSpawnReady={handleSpawnReady}
+                  onBoatSpawnReady={handleBoatSpawnReady}
+                  onPortalPose={handlePortalPose}
+                  onGroundSamplerReady={handleGroundSamplerReady}
+                  setOrbitEnabled={setOrbitEnabled}
+                />
+              )}
 
-            <PlayerRig
-              spawnPoint={spawnPoint}
-              boatSpawn={boatSpawn}
-              portalPose={portalPose}
-              sampleGround={groundSampler}
-              netRef={netRef}
-            />
+              <PlayerRig
+                spawnPoint={spawnPoint}
+                boatSpawn={boatSpawn}
+                portalPose={portalPose}
+                sampleGround={groundSampler}
+                netRef={netRef}
+              />
+            </Bvh>
           </PhysicsWorld>
         </Canvas>
 
