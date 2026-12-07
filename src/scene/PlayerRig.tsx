@@ -11,7 +11,15 @@ import {
   type EcctrlCameraControlsHandle,
 } from "@pinkaphant/ecctrl/camera";
 import { useCustomGravity } from "@pinkaphant/ecctrl/gravity";
-import { cloneKhrBundle, disposeKhrBundle, type KhrAssetBundle, type KhrDroneConfig } from "@khr3/core";
+import {
+  cloneKhrBundle,
+  closedTargetForLimits,
+  disposeKhrBundle,
+  isJointOpen,
+  openTargetForLimits,
+  type KhrAssetBundle,
+  type KhrDroneConfig,
+} from "@khr3/core";
 import { KhrVehicle, type KhrVehicleJointsHandle } from "@khr3/core/vehicle";
 import { useQuery } from "koota/react";
 import type { Entity } from "koota";
@@ -380,7 +388,11 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
         j.setJointTarget("door_fl", nextOpen ? -1.04 : 0);
         j.setJointTarget("door_fr", nextOpen ? 1.04 : 0);
       } else {
-        j.toggleRolePrefix("");
+        for (const name of j.jointNames) {
+          const rt = j.getJointRuntime(name);
+          if (!rt || rt.detached || !rt.limits) continue;
+          j.setJointTarget(name, isJointOpen(rt) ? closedTargetForLimits(rt.limits) : openTargetForLimits(rt.limits));
+        }
       }
       invalidate();
     },

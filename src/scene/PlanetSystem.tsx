@@ -2,7 +2,7 @@ import React, { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { RigidBody } from "@react-three/rapier";
-import { KhrCollider } from "@khr3/core";
+import { KhrCollider } from "@khr3/core/react";
 import { childSeed, mulberry32, seedFrom } from "@khr3/roads";
 import { buildPlanetoidMesh, getPlanetoidSpecs } from "../core/planetoids";
 import { worldSimulationClock } from "../core/simulationClock";

@@ -5,7 +5,7 @@ import { Bvh, OrbitControls } from "@react-three/drei";
 import { easing } from "maath";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { PhysicsWorld } from "@khr3/core";
+import { PhysicsWorld } from "@khr3/core/react";
 import { useCustomGravity } from "@pinkaphant/ecctrl/gravity";
 import { WorldProvider } from "koota/react";
 import { detectSoftwareGl } from "./core/glCapabilities";

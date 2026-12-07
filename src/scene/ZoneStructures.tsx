@@ -5,11 +5,13 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { ConvexHullCollider, CuboidCollider, RigidBody } from "@react-three/rapier";
 import {
   cloneKhrBundle,
+  closedTargetForLimits,
   disposeKhrBundle,
-  KhrAssembly,
-  type KhrAssemblyHandle,
+  isJointOpen,
+  openTargetForLimits,
   type KhrAssetBundle,
 } from "@khr3/core";
+import { KhrAssembly, type KhrAssemblyHandle } from "@khr3/core/react";
 import type { EcctrlUserDataType } from "@pinkaphant/ecctrl";
 import {
   SIDE_METRES,
@@ -610,7 +612,13 @@ export function PlacedKhrAssembly({
       enableCustomGravity
       onDoubleClick={(event) => {
         event.stopPropagation();
-        assemblyRef.current?.toggleHitObject(event.object);
+        const asm = assemblyRef.current;
+        if (!asm) return;
+        for (const name of asm.jointNames) {
+          const rt = asm.getJointRuntime(name);
+          if (!rt || rt.detached || !rt.limits) continue;
+          asm.setJointTarget(name, isJointOpen(rt) ? closedTargetForLimits(rt.limits) : openTargetForLimits(rt.limits));
+        }
       }}
     />
   );

@@ -15,12 +15,14 @@ import {
 } from "@react-three/rapier";
 import {
   disposeKhrBundle,
-  KhrAssembly,
   loadKhrGlb,
-  PhysicsWorld,
-  type KhrAssemblyHandle,
   type KhrAssetBundle,
 } from "@khr3/core";
+import {
+  KhrAssembly,
+  PhysicsWorld,
+  type KhrAssemblyHandle,
+} from "@khr3/core/react";
 import { ElevatorController, type ElevatorSnapshot } from "../../core/elevatorController";
 import {
   ESCALATOR_LENGTH_M,

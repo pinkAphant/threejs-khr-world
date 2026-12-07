@@ -116,6 +116,8 @@ function createCollider(
       break;
     }
     case "trimesh": desc = RAPIER.ColliderDesc.trimesh(shape.vertices, shape.indices, 144); break;
+    case "plane": desc = RAPIER.ColliderDesc.cuboid(1000, 0.05, 1000); break;
+    default: throw new Error(`Unsupported collider shape: ${(shape as { type: string }).type}`);
   }
   desc.setTranslation(...position).setRotation(quaternion(rotation)).setDensity(0);
   if (spec.friction !== undefined) desc.setFriction(spec.friction);
