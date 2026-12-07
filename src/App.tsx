@@ -23,6 +23,7 @@ import { TerrainSystem } from "./scene/TerrainSystem";
 import { SUN_DIRECTION } from "./shaders/kolmoTerrain";
 import { ControlDock, GravitySwitch } from "./ui/ControlDock";
 import { RecipePanel } from "./ui/RecipePanel";
+import { WorldTouchControls } from "./ui/WorldTouchControls";
 import { installKhrRuntimeApi } from "./core/runtimeApi";
 import { worldSimulationClock } from "./core/simulationClock";
 
@@ -407,6 +408,7 @@ export function App() {
           frameloop={IS_SOFTWARE_GL ? "demand" : "always"}
           shadows={!IS_SOFTWARE_GL}
           dpr={IS_SOFTWARE_GL ? 1 : [1, 2]}
+          style={{ width: "100%", height: "100%", touchAction: "none" }}
           gl={{
             antialias: !IS_SOFTWARE_GL,
             powerPreference: "high-performance",
@@ -488,6 +490,7 @@ export function App() {
         </Canvas>
 
         <ControlDock />
+        <WorldTouchControls />
         <GravitySwitch urbanActive={false} onToggleUrban={setUrbanActive} />
         <RecipePanel />
       </div>

@@ -5,6 +5,7 @@ import { easing } from "maath";
 import { useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { ColliderDesc, RigidBodyDesc } from "@dimforge/rapier3d-compat";
 import { Ecctrl, type EcctrlHandle } from "@pinkaphant/ecctrl";
+import { useButtonStore, useJoystickStore } from "@pinkaphant/ecctrl/input";
 import type { EcctrlVehicleHandle, VehicleInput } from "@pinkaphant/ecctrl/vehicle";
 import {
   EcctrlCameraControls,
@@ -607,6 +608,19 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
     if (tool === "play") initializedCamRef.current = false;
   }, [tool, driveMode]);
 
+  const prevTouchInteractRef = useRef(false);
+  const mergedKeysRef = useRef<RigKeys>({
+    forward: false,
+    backward: false,
+    leftward: false,
+    rightward: false,
+    yawLeft: false,
+    yawRight: false,
+    descend: false,
+    run: false,
+    jump: false,
+  });
+
   useFrame((state, dt) => {
     const now = performance.now();
 
@@ -625,7 +639,26 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
       return;
     }
 
-    const k = keysRef.current;
+    const rawK = keysRef.current;
+    const joys = useJoystickStore.getState().joysticks;
+    const stick = joys.left?.active ? joys.left : joys.default;
+    const btns = useButtonStore.getState().buttons;
+    const touchInteract = Boolean(btns.interact);
+    if (touchInteract && !prevTouchInteractRef.current) {
+      cycleDriveMode();
+    }
+    prevTouchInteractRef.current = touchInteract;
+
+    const k = mergedKeysRef.current;
+    k.forward = rawK.forward || Boolean(stick?.active && stick.y > 0.22);
+    k.backward = rawK.backward || Boolean(stick?.active && stick.y < -0.22);
+    k.leftward = rawK.leftward || Boolean(stick?.active && stick.x < -0.22);
+    k.rightward = rawK.rightward || Boolean(stick?.active && stick.x > 0.22);
+    k.yawLeft = rawK.yawLeft;
+    k.yawRight = rawK.yawRight;
+    k.run = rawK.run || Boolean(btns.run);
+    k.jump = rawK.jump || Boolean(btns.jump && driveMode !== "vtol");
+    k.descend = rawK.descend || Boolean(btns.jump && driveMode === "vtol");
     let activePos: THREE.Vector3 | null = null;
     let activeUp: THREE.Vector3 | null = null;
     let activeBody: RapierRigidBody | null = null;
