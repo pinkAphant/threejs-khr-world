@@ -42,6 +42,7 @@ import {
   useEditorStore,
   vehicleTelemetrySink,
 } from "../ecs/world";
+import { sceneAssetForEntity, isVehicleEntity, useSceneStore } from "../core/sceneStore";
 import type { PartySyncHandle } from "../net/usePartySync";
 
 function ExplorerAvatarMesh({ suitColor }: { suitColor: string }) {
@@ -179,13 +180,15 @@ function MountedWorldVtol({
 function MountedCustomKhrVehicle({
   sourceBundle,
   position,
+  rotation,
   vehicleRef,
   jointsRef,
 }: {
   sourceBundle: KhrAssetBundle;
   position: [number, number, number];
-  vehicleRef: React.RefObject<EcctrlVehicleHandle | null>;
-  jointsRef: React.RefObject<KhrVehicleJointsHandle | null>;
+  rotation: [number, number, number];
+  vehicleRef?: React.RefObject<EcctrlVehicleHandle | null>;
+  jointsRef?: React.RefObject<KhrVehicleJointsHandle | null>;
 }) {
   const cloned = useMemo(() => cloneKhrBundle(sourceBundle), [sourceBundle]);
   useEffect(() => () => disposeKhrBundle(cloned), [cloned]);
@@ -196,6 +199,7 @@ function MountedCustomKhrVehicle({
       jointsRef={jointsRef}
       bundle={cloned}
       position={position}
+      rotation={rotation}
       enableCustomGravity
       gravityDirLerpSpeed={8}
       canSleep={false}
@@ -335,6 +339,13 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
   const mode = useEditorStore((s) => s.mode);
   const driveMode = useEditorStore((s) => s.driveMode);
   const customVehicleAsset = useEditorStore((s) => s.customVehicleAsset);
+  const scene = useSceneStore((s) => s.scene);
+  const sceneAssets = useSceneStore((s) => s.assets);
+  const selectedVehicleEntityId = useSceneStore((s) => s.selectedVehicleEntityId);
+  const selectedVehicleEntity = scene.entities.find((entity) => entity.id === selectedVehicleEntityId);
+  const selectedVehicleAssetKey = selectedVehicleEntity ? sceneAssetForEntity(scene, selectedVehicleEntity) : null;
+  const selectedSceneVehicleAsset = selectedVehicleAssetKey ? sceneAssets[selectedVehicleAssetKey] : undefined;
+  const activeCustomVehicleBundle = customVehicleAsset?.bundle ?? selectedSceneVehicleAsset?.bundle;
   const cycleDriveMode = useEditorStore((s) => s.cycleDriveMode);
   const setMode = useEditorStore((s) => s.setMode);
   const setActiveChunkZ = useEditorStore((s) => s.setActiveChunkZ);
@@ -789,12 +800,12 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
         lastSpeedIntRef.current = speedKmh;
         vehicleTelemetrySink.speedEl.textContent = `${speedKmh} km/h · ${kN.toFixed(1)} kN`;
       }
-    } else if (driveMode === "custom" && customVehicleAsset) {
+    } else if (driveMode === "custom" && activeCustomVehicleBundle) {
       const veh = vehicleRef.current;
       if (!veh) return;
       let grounded = false;
       for (const w of veh.wheelsInfo.values()) grounded ||= w.current.rayHit !== null;
-      veh.setMovement(buildUniversalKhrVehicleInput(k, customVehicleAsset.bundle, grounded));
+      veh.setMovement(buildUniversalKhrVehicleInput(k, activeCustomVehicleBundle, grounded));
       activePos = veh.currPos;
       activeUp = veh.upAxis;
       activeBody = veh.body;
@@ -1033,11 +1044,30 @@ export function PlayerRig({ spawnPoint, boatSpawn, portalPose, sampleGround, net
             />
           )}
 
+          {scene.entities.filter((entity) => isVehicleEntity(scene, entity)).map((entity) => {
+            const key = sceneAssetForEntity(scene, entity);
+            const asset = key ? sceneAssets[key] : undefined;
+            if (!asset) return null;
+            const selected = driveMode === "custom" && !customVehicleAsset && entity.id === selectedVehicleEntityId;
+            const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(...entity.transform.rotation));
+            return (
+              <MountedCustomKhrVehicle
+                key={entity.id}
+                sourceBundle={asset.bundle}
+                position={entity.transform.position}
+                rotation={[euler.x, euler.y, euler.z]}
+                vehicleRef={selected ? vehicleRef : undefined}
+                jointsRef={selected ? jointsRef : undefined}
+              />
+            );
+          })}
+
           {driveMode === "custom" && customVehicleAsset && (
             <MountedCustomKhrVehicle
               key={customVehicleAsset.id}
               sourceBundle={customVehicleAsset.bundle}
               position={[localSpawn[0], localSpawn[1] + 0.6, localSpawn[2]]}
+              rotation={[0, 0, 0]}
               vehicleRef={vehicleRef}
               jointsRef={jointsRef}
             />

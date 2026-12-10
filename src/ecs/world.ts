@@ -3,6 +3,8 @@ import { create } from "zustand";
 import type { MapOp, MapTopology, ZoneCode } from "../types/protocol";
 import { randomSeed, sanitizeSeed, type IslandFocusId } from "../core/kolmogorov";
 import type { LoadedWorldKhrAsset } from "../core/worldAssetLoader";
+import { useSceneStore } from "../core/sceneStore";
+import type { SceneEntity, TrsTransform } from "@pinkaphant/kolmo/authoring";
 import {
   createHouseRecipe,
   saveHouseRecipe,
@@ -111,12 +113,11 @@ export const vehicleTelemetrySink: {
   toggleHood: null,
 };
 
-export interface PlacedCustomAssembly {
-  id: string;
-  assetId: string;
-  pos: [number, number, number];
-  rotY: number;
-}
+export type LocalEditorAction =
+  | { sequence: number; domain: "map"; opId: string }
+  | { sequence: number; domain: "scene-spawn"; entityId: string }
+  | { sequence: number; domain: "scene-transform"; entityId: string; before: TrsTransform }
+  | { sequence: number; domain: "scene-delete"; entity: SceneEntity };
 
 /* ── Zustand Store (Coarse Editor Controls + Kolmogorov Op Log) ─────────── */
 export type EditorTool = "view" | "raise" | "lower" | "road" | "zone" | "house" | "play";
@@ -153,9 +154,8 @@ interface EditorState {
   netSendOp: ((op: MapOp) => void) | null;
 
   customVehicleAsset: LoadedWorldKhrAsset | null;
-  customAssemblyAssets: Record<string, LoadedWorldKhrAsset>;
-  activeAssemblyAssetId: string | null;
-  placedAssemblies: PlacedCustomAssembly[];
+  localActions: LocalEditorAction[];
+  nextLocalSequence: number;
 
   setNetSendOp: (fn: ((op: MapOp) => void) | null) => void;
   setPeerCount: (n: number) => void;
@@ -189,7 +189,15 @@ interface EditorState {
 
   registerImportedWorldAsset: (asset: LoadedWorldKhrAsset) => void;
   placeCustomAssemblyAt: (x: number, y: number, z: number, rotY: number) => void;
-  undoPlacedAssembly: () => void;
+  transformSceneEntity: (entityId: string, transform: TrsTransform) => void;
+  deleteSceneEntity: (entityId: string) => void;
+  recordLocalAction: (
+    action:
+      | { domain: "map"; opId: string }
+      | { domain: "scene-spawn"; entityId: string }
+      | { domain: "scene-transform"; entityId: string; before: TrsTransform }
+      | { domain: "scene-delete"; entity: SceneEntity },
+  ) => void;
   disposeImportedWorldAssets: () => void;
 }
 
@@ -224,9 +232,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   netSendOp: null,
 
   customVehicleAsset: null,
-  customAssemblyAssets: {},
-  activeAssemblyAssetId: null,
-  placedAssemblies: [],
+  localActions: [],
+  nextLocalSequence: 1,
 
   setNetSendOp: (fn) => set({ netSendOp: fn }),
   setPeerCount: (peerCount) => set({ peerCount }),
@@ -239,7 +246,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   cycleDriveMode: () =>
     set((s) => {
       const hasWater = s.mode === "island" || s.mode === "planet";
-      const hasCustom = Boolean(s.customVehicleAsset);
+      const hasCustom = Boolean(s.customVehicleAsset) || Boolean(useSceneStore.getState().selectedVehicleEntityId);
       const order: DriveMode[] = ["car", "vtol"];
       if (hasWater) order.push("boat");
       order.push("foot");
@@ -322,10 +329,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       seed: clean || "K7M9P2QR",
       mode: get().mode,
     };
+    useSceneStore.getState().reset();
     set((s) => ({
       seed: clean,
       ops: [],
-      placedAssemblies: [],
+      localActions: [],
+      nextLocalSequence: 1,
       seenOpIds: { [resetOp.id]: true },
       activeChunkZ: 0,
       colliderVersion: s.colliderVersion + 1,
@@ -345,6 +354,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       seed: cleanSeed,
       mode,
     };
+    useSceneStore.getState().reset();
     set((s) => ({
       seed: cleanSeed,
       mode,
@@ -354,7 +364,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           ? "car"
           : s.driveMode,
       ops: [],
-      placedAssemblies: [],
+      localActions: [],
+      nextLocalSequence: 1,
       seenOpIds: { [resetOp.id]: true },
       activeChunkZ: 0,
       colliderVersion: s.colliderVersion + 1,
@@ -369,10 +380,13 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (get().seenOpIds[op.id]) return;
 
     if (op.t === "reset") {
+      useSceneStore.getState().reset();
       set((s) => ({
         seed: sanitizeSeed(op.seed) || s.seed,
         mode: op.mode,
         ops: [],
+        localActions: [],
+        nextLocalSequence: 1,
         seenOpIds: { [op.id]: true },
         activeChunkZ: 0,
         colliderVersion: s.colliderVersion + 1,
@@ -393,18 +407,33 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
     set((s) => {
       const nextOps = s.ops.slice();
+      let coalesced = false;
       if (op.t === "road" && nextOps.length > 0) {
         const last = nextOps[nextOps.length - 1];
         if (last.t === "road" && last.i === op.i) {
           nextOps[nextOps.length - 1] = op;
+          coalesced = true;
         } else {
           nextOps.push(op);
         }
       } else {
         nextOps.push(op);
       }
+      let localActions = s.localActions;
+      let nextLocalSequence = s.nextLocalSequence;
+      if (!fromNetwork) {
+        const previous = localActions[localActions.length - 1];
+        if (coalesced && previous?.domain === "map") {
+          localActions = [...localActions.slice(0, -1), { ...previous, opId: op.id }];
+        } else {
+          localActions = [...localActions, { sequence: nextLocalSequence, domain: "map", opId: op.id }];
+          nextLocalSequence += 1;
+        }
+      }
       return {
         ops: nextOps,
+        localActions,
+        nextLocalSequence,
         seenOpIds: { ...s.seenOpIds, [op.id]: true },
         colliderVersion: op.t === "zone" || op.t === "house" || op.t === "spline" ? s.colliderVersion + 1 : s.colliderVersion,
       };
@@ -414,17 +443,18 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   undoLastOp: () => {
-    const s = get();
-    const latestAssembly = s.placedAssemblies[s.placedAssemblies.length - 1];
-    const latestOp = s.ops[s.ops.length - 1];
-    if (latestAssembly && (!latestOp || latestAssembly.id > latestOp.id)) {
-      s.undoPlacedAssembly();
-      return;
+    const action = get().localActions.at(-1);
+    if (!action) return;
+    if (action.domain === "map") {
+      get().pushOp({ id: makeOpId(), t: "undo", targetOpId: action.opId }, false);
+    } else if (action.domain === "scene-spawn") {
+      useSceneStore.getState().deleteEntity(action.entityId);
+    } else if (action.domain === "scene-transform") {
+      useSceneStore.getState().transformEntity(action.entityId, action.before);
+    } else {
+      useSceneStore.getState().restoreEntity(action.entity);
     }
-    const currentOps = s.ops;
-    if (currentOps.length === 0) return;
-    const target = currentOps[currentOps.length - 1];
-    s.pushOp({ id: makeOpId(), t: "undo", targetOpId: target.id }, false);
+    set((state) => ({ localActions: state.localActions.slice(0, -1) }));
   },
 
   applySnapshot: (seed, mode, ops) => {
@@ -434,6 +464,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       seed: sanitizeSeed(seed) || s.seed,
       mode,
       ops,
+      localActions: [],
+      nextLocalSequence: 1,
       seenOpIds: seen,
       activeChunkZ: 0,
       colliderVersion: s.colliderVersion + 1,
@@ -444,55 +476,74 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   triggerGlbExport: () => set((s) => ({ exportGlbNonce: s.exportGlbNonce + 1 })),
 
   registerImportedWorldAsset: (asset) => {
-    const prev = get();
-    if (asset.kind === "vehicle") {
-      prev.customVehicleAsset?.dispose();
-      set({
-        customVehicleAsset: asset,
-        tool: "play",
-        driveMode: "custom",
-        statusMessage: `Mounted custom KHR vehicle: ${asset.name} (${asset.bundle.wheels.length}w · ${asset.bundle.propellers.length}p)`,
-      });
-    } else {
-      set((s) => ({
-        customAssemblyAssets: { ...s.customAssemblyAssets, [asset.id]: asset },
-        activeAssemblyAssetId: asset.id,
-        tool: s.mode === "planet" ? "play" : "zone",
-        zonePreset: "CUSTOM_GLB" as ZoneCode,
-        statusMessage: `Loaded KHR structure: ${asset.name} — click terrain to stamp (${asset.bundle.bodies.length} bodies)`,
+    if (asset.document) {
+      const registered = useSceneStore.getState().registerAsset(asset);
+      if (asset.kind === "vehicle") get().customVehicleAsset?.dispose();
+      if (registered.entityId) get().recordLocalAction({ domain: "scene-spawn", entityId: registered.entityId });
+      set((state) => ({
+        customVehicleAsset: asset.kind === "vehicle" ? null : state.customVehicleAsset,
+        tool: asset.kind === "vehicle" ? "play" : state.mode === "planet" ? "play" : "zone",
+        driveMode: asset.kind === "vehicle" ? "custom" : state.driveMode,
+        zonePreset: asset.kind === "assembly" ? ("CUSTOM_GLB" as ZoneCode) : state.zonePreset,
+        statusMessage:
+          asset.kind === "vehicle"
+            ? `Spawned scene vehicle ${asset.name} (${asset.bundle.wheels.length}w · ${asset.bundle.propellers.length}p)`
+            : `Loaded scene asset ${asset.name} — click terrain to stamp (${asset.bundle.bodies.length} bodies)`,
       }));
+      return;
     }
+    const previous = get();
+    previous.customVehicleAsset?.dispose();
+    set({
+      customVehicleAsset: asset,
+      tool: "play",
+      driveMode: "custom",
+      statusMessage: `Mounted garage vehicle: ${asset.name} (${asset.bundle.wheels.length}w · ${asset.bundle.propellers.length}p)`,
+    });
   },
 
-  placeCustomAssemblyAt: (x, y, z, rotY) =>
-    set((s) => {
-      if (!s.activeAssemblyAssetId) return s;
+  recordLocalAction: (action) =>
+    set((state) => {
+      const sequence = state.nextLocalSequence;
       return {
-        placedAssemblies: [
-          ...s.placedAssemblies,
-          {
-            id: makeOpId(),
-            assetId: s.activeAssemblyAssetId,
-            pos: [Number(x.toFixed(2)), Number(y.toFixed(2)), Number(z.toFixed(2))],
-            rotY: Number(rotY.toFixed(4)),
-          },
-        ],
-        statusMessage: "Placed local KHR assembly · double-click a joint to actuate",
+        localActions: [...state.localActions, { ...action, sequence } as LocalEditorAction],
+        nextLocalSequence: sequence + 1,
       };
     }),
 
-  undoPlacedAssembly: () =>
-    set((s) => ({ placedAssemblies: s.placedAssemblies.slice(0, -1) })),
+  placeCustomAssemblyAt: (x, y, z, rotY) => {
+    const key = useSceneStore.getState().activeAssetKey;
+    if (!key) return;
+    const entityId = useSceneStore.getState().spawnAsset(key, {
+      position: [Number(x.toFixed(2)), Number(y.toFixed(2)), Number(z.toFixed(2))],
+      rotation: [0, Math.sin(rotY / 2), 0, Math.cos(rotY / 2)],
+      scale: [1, 1, 1],
+    });
+    get().recordLocalAction({ domain: "scene-spawn", entityId });
+    set({ statusMessage: `Placed scene entity ${entityId} · double-click a joint to actuate` });
+  },
+
+  transformSceneEntity: (entityId, transform) => {
+    const entity = useSceneStore.getState().scene.entities.find((candidate) => candidate.id === entityId);
+    if (!entity) throw new Error(`Cannot transform missing scene entity ${entityId}`);
+    const before = structuredClone(entity.transform);
+    useSceneStore.getState().transformEntity(entityId, transform);
+    get().recordLocalAction({ domain: "scene-transform", entityId, before });
+  },
+
+  deleteSceneEntity: (entityId) => {
+    const entity = useSceneStore.getState().deleteEntity(entityId);
+    get().recordLocalAction({ domain: "scene-delete", entity });
+    if (!useSceneStore.getState().selectedVehicleEntityId && !get().customVehicleAsset) set({ driveMode: "car" });
+  },
 
   disposeImportedWorldAssets: () => {
-    const state = get();
-    state.customVehicleAsset?.dispose();
-    for (const asset of Object.values(state.customAssemblyAssets)) asset.dispose();
+    get().customVehicleAsset?.dispose();
+    useSceneStore.getState().reset();
     set({
       customVehicleAsset: null,
-      customAssemblyAssets: {},
-      activeAssemblyAssetId: null,
-      placedAssemblies: [],
+      localActions: [],
+      nextLocalSequence: 1,
     });
   },
 }));

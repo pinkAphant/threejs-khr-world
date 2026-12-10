@@ -6,7 +6,7 @@ import {
   parseHouseRecipe,
   type HouseRecipe,
 } from "../core/houseRecipes";
-import { WORLD_CAR_PRESETS, buildGarageWorldVehicle, loadCustomWorldKhrAsset, UNIVERSAL_WORLD_ACCEPT } from "../core/worldAssetLoader";
+import { WORLD_CAR_PRESETS, buildGarageWorldVehicle, loadCustomWorldKhrAsset, loadManifestWorldKhrAsset, UNIVERSAL_WORLD_ACCEPT } from "../core/worldAssetLoader";
 import { useEditorStore } from "../ecs/world";
 
 export function RecipePanel() {
@@ -22,9 +22,11 @@ export function RecipePanel() {
   const [recipes, setRecipes] = useState<HouseRecipe[]>(() => listHouseRecipes());
   const [name, setName] = useState("My C12 House");
   const [carPreset, setCarPreset] = useState<string>("pickup");
+  const [manifestUrl, setManifestUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const recipeFileRef = useRef<HTMLInputElement>(null);
   const assetFileRef = useRef<HTMLInputElement>(null);
+  const sceneFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => setRecipes(listHouseRecipes()), [recipeRevision]);
   useEffect(() => {
@@ -101,6 +103,43 @@ export function RecipePanel() {
               }}>ADD VEHICLE</button>
           </div>
           <button type="button" disabled={busy} onClick={() => assetFileRef.current?.click()} className="w-full py-1.5 border border-slate-700 text-slate-500 hover:text-white text-left px-2 disabled:opacity-40">{busy ? "LOADING KHR ASSET…" : "IMPORT KHR VEHICLE / STRUCTURE"}</button>
+          <div className="flex gap-1">
+            <input
+              aria-label="Asset manifest URL"
+              value={manifestUrl}
+              onChange={(event) => setManifestUrl(event.target.value)}
+              placeholder="https://…/manifest.json"
+              className="min-w-0 flex-1 px-2 py-1.5 bg-[#101b24] border border-slate-700 outline-none focus:border-cyan-400"
+            />
+            <button
+              type="button"
+              disabled={busy || !manifestUrl.trim()}
+              className="border border-cyan-500/50 px-2 py-1.5 text-cyan-200 disabled:opacity-40"
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  registerImportedWorldAsset(await loadManifestWorldKhrAsset(manifestUrl.trim()));
+                } catch (error) {
+                  setStatusMessage(error instanceof Error ? error.message : String(error));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >MANIFEST</button>
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            <button type="button" onClick={() => {
+              const json = window.KHR3?.exportScene();
+              if (!json) return;
+              const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+              const anchor = document.createElement("a");
+              anchor.href = url;
+              anchor.download = "world-scene.json";
+              anchor.click();
+              window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }} className="py-1.5 border border-slate-700 text-slate-400 hover:text-white">EXPORT SCENE</button>
+            <button type="button" onClick={() => sceneFileRef.current?.click()} className="py-1.5 border border-slate-700 text-slate-400 hover:text-white">IMPORT SCENE</button>
+          </div>
           <div className="pt-1 text-[9px] leading-relaxed text-slate-600">
             {activeRecipe.modules.length} modules · 3 m sockets · 30° yaw<br />window.KHR3.recipes · MCP-ready
           </div>
@@ -134,6 +173,26 @@ export function RecipePanel() {
             setBusy(true);
             try {
               registerImportedWorldAsset(await loadCustomWorldKhrAsset(file));
+            } catch (error) {
+              setStatusMessage(error instanceof Error ? error.message : String(error));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+        <input
+          ref={sceneFileRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            setBusy(true);
+            try {
+              await window.KHR3?.importScene(await file.text());
+              setStatusMessage("Scene loaded with verified assets");
             } catch (error) {
               setStatusMessage(error instanceof Error ? error.message : String(error));
             } finally {

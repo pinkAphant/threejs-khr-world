@@ -10,7 +10,10 @@ import {
   type HouseOrigin,
   type HouseRecipe,
 } from "./houseRecipes";
-import { loadCustomWorldKhrAsset } from "./worldAssetLoader";
+import { loadCustomWorldKhrAsset, loadManifestWorldKhrAsset, loadWorldAssetDocument, sceneAssetKey } from "./worldAssetLoader";
+import { isVehicleEntity, useSceneStore } from "./sceneStore";
+import type { AssetDocument, SceneDocument, TrsTransform } from "@pinkaphant/kolmo/authoring";
+import { SceneDocumentSchema } from "@pinkaphant/kolmo/authoring";
 import { makeOpId, useEditorStore, type DriveMode, type EditorTool } from "../ecs/world";
 import type { MapTopology } from "../types/protocol";
 
@@ -38,6 +41,10 @@ export interface KhrRuntimeApi {
     driveMode: DriveMode;
     operationCount: number;
     placedAssemblyCount: number;
+    placedVehicleCount: number;
+    sceneEntityCount: number;
+    sceneId: string;
+    sceneRevision: number;
     activeRecipeId: string;
   };
   setMode: (mode: MapTopology) => void;
@@ -45,6 +52,13 @@ export interface KhrRuntimeApi {
   setDriveMode: (mode: DriveMode) => void;
   undo: () => void;
   importAsset: (file: File) => Promise<{ id: string; name: string; kind: string }>;
+  importManifest: (keyOrUrl: string) => Promise<{ id: string; name: string; kind: string }>;
+  spawnAsset: (assetKey: string, transform?: TrsTransform) => string;
+  placeActiveAssemblyAt: (x: number, y: number, z: number, rotY?: number) => void;
+  transformEntity: (entityId: string, transform: TrsTransform) => void;
+  deleteEntity: (entityId: string) => void;
+  exportScene: () => string;
+  importScene: (json: string) => Promise<void>;
 }
 
 declare global {
@@ -111,13 +125,18 @@ export function installKhrRuntimeApi(): () => void {
     recipes,
     getState: () => {
       const state = useEditorStore.getState();
+      const scene = useSceneStore.getState().scene;
       return {
         seed: state.seed,
         mode: state.mode,
         tool: state.tool,
         driveMode: state.driveMode,
         operationCount: state.ops.length,
-        placedAssemblyCount: state.placedAssemblies.length,
+        placedAssemblyCount: scene.entities.filter((entity) => !isVehicleEntity(scene, entity)).length,
+        placedVehicleCount: scene.entities.filter((entity) => isVehicleEntity(scene, entity)).length,
+        sceneEntityCount: scene.entities.length,
+        sceneId: scene.id,
+        sceneRevision: scene.revision,
         activeRecipeId: state.activeHouseRecipe.id,
       };
     },
@@ -129,6 +148,35 @@ export function installKhrRuntimeApi(): () => void {
       const asset = await loadCustomWorldKhrAsset(file);
       useEditorStore.getState().registerImportedWorldAsset(asset);
       return { id: asset.id, name: asset.name, kind: asset.kind };
+    },
+    importManifest: async (keyOrUrl) => {
+      const asset = await loadManifestWorldKhrAsset(keyOrUrl);
+      useEditorStore.getState().registerImportedWorldAsset(asset);
+      return { id: asset.id, name: asset.name, kind: asset.kind };
+    },
+    spawnAsset: (assetKey, transform) => {
+      const entityId = useSceneStore.getState().spawnAsset(assetKey, transform);
+      useEditorStore.getState().recordLocalAction({ domain: "scene-spawn", entityId });
+      return entityId;
+    },
+    placeActiveAssemblyAt: (x, y, z, rotY = 0) => useEditorStore.getState().placeCustomAssemblyAt(x, y, z, rotY),
+    transformEntity: (entityId, transform) => useEditorStore.getState().transformSceneEntity(entityId, transform),
+    deleteEntity: (entityId) => useEditorStore.getState().deleteSceneEntity(entityId),
+    exportScene: () => JSON.stringify(useSceneStore.getState().scene),
+    importScene: async (json) => {
+      const scene = SceneDocumentSchema.parse(JSON.parse(json)) as SceneDocument;
+      const staged: Record<string, Awaited<ReturnType<typeof loadWorldAssetDocument>>> = {};
+      try {
+        for (const document of scene.assets) {
+          const asset = await loadWorldAssetDocument(document as AssetDocument);
+          staged[sceneAssetKey(document)] = asset;
+        }
+        useSceneStore.getState().replaceScene(scene, staged);
+        useEditorStore.setState({ localActions: [], nextLocalSequence: 1 });
+      } catch (error) {
+        for (const asset of Object.values(staged)) asset.dispose();
+        throw error;
+      }
     },
   };
   return () => {

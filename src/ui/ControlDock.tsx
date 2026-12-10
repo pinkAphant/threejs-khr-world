@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { ISLAND_CAMERA_PRESETS, type IslandFocusId } from "../core/kolmogorov";
 import { useEditorStore, vehicleTelemetrySink, type EditorTool } from "../ecs/world";
+import { useSceneStore } from "../core/sceneStore";
 import type { MapTopology, ZoneCode } from "../types/protocol";
 
 const TOPOLOGY_ITEMS: Array<{ id: MapTopology; label: string }> = [
@@ -99,7 +100,7 @@ export function ControlDock() {
   const c12Storeys = useEditorStore((s) => s.c12Storeys);
   const roadSnap = useEditorStore((s) => s.roadSnap);
   const closeRoadSpline = useEditorStore((s) => s.closeRoadSpline);
-  const hasCustomAssembly = useEditorStore((s) => s.activeAssemblyAssetId !== null);
+  const hasCustomAssembly = useSceneStore((s) => s.activeAssetKey !== null);
   const opsCount = useEditorStore((s) => s.ops.length);
   const peerCount = useEditorStore((s) => s.peerCount);
   const wsConnected = useEditorStore((s) => s.wsConnected);

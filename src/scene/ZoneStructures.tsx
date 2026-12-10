@@ -593,11 +593,11 @@ export function ZoneStructure({ zone }: { zone: ZonePlacement }) {
 export function PlacedKhrAssembly({
   sourceBundle,
   position,
-  rotY,
+  rotation,
 }: {
   sourceBundle: KhrAssetBundle;
   position: [number, number, number];
-  rotY: number;
+  rotation: [number, number, number];
 }) {
   const bundle = useMemo(() => cloneKhrBundle(sourceBundle), [sourceBundle]);
   const assemblyRef = useRef<KhrAssemblyHandle>(null);
@@ -607,7 +607,7 @@ export function PlacedKhrAssembly({
       ref={assemblyRef}
       bundle={bundle}
       position={position}
-      rotation={[0, rotY, 0]}
+      rotation={rotation}
       fixedRoot
       enableCustomGravity
       onDoubleClick={(event) => {

@@ -1,4 +1,12 @@
 import { compileKolmogorovCarBundle, parseKolmogorovGene } from "@pinkaphant/kolmo/cars";
+import {
+  ASSET_DOCUMENT_SCHEMA_ID,
+  ASSET_MANIFEST_SCHEMA_ID,
+  AssetDocumentSchema,
+  type AssetDocument,
+  type AssetManifest,
+} from "@pinkaphant/kolmo/authoring";
+import { loadAssetDocumentGlbBundle, loadVaultManifestGlbBundle } from "@pinkaphant/kolmo/vault";
 import * as THREE from "three";
 import {
   assertSceneIdentityWorldScale,
@@ -33,12 +41,138 @@ export interface LoadedWorldKhrAsset {
   kind: ImportedWorldAssetKind;
   bundle: KhrAssetBundle;
   sizeM: [number, number, number];
+  document?: AssetDocument;
+  manifestUrl?: string;
   dispose: () => void;
+}
+
+export const sceneAssetKey = (document: AssetDocument): string =>
+  `${document.manifest.id}@${document.manifest.revision}`;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+async function sha256Digest(bytes: Uint8Array): Promise<string> {
+  const copy = new Uint8Array(bytes);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", copy.buffer);
+  return `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function assertVehicleCapabilities(manifest: AssetManifest): void {
+  const capabilities = new Set(manifest.capabilities);
+  if (manifest.kind === "vehicle.land" && !capabilities.has("drivable")) {
+    throw new Error(`Vehicle ${manifest.id}@${manifest.revision} lacks required drivable capability`);
+  }
+  if (manifest.kind === "vehicle.water" && (!capabilities.has("drivable") || !capabilities.has("buoyant"))) {
+    throw new Error(`Water vehicle ${manifest.id}@${manifest.revision} requires drivable and buoyant capabilities`);
+  }
+  if (manifest.kind === "vehicle.air" && !capabilities.has("flyable")) {
+    throw new Error(`Air vehicle ${manifest.id}@${manifest.revision} lacks required flyable capability`);
+  }
+  if (manifest.kind === "character" || manifest.kind.startsWith("handheld.")) {
+    throw new Error(`Unsupported World manifest kind: ${manifest.kind}`);
+  }
+}
+
+async function createEmbeddedDocument(name: string, bytes: Uint8Array, bundle: KhrAssetBundle): Promise<AssetDocument> {
+  const digest = await sha256Digest(bytes);
+  const id = `raw.${digest.slice(7, 23)}`;
+  const isLand = bundle.wheels.length > 0;
+  const isAir = bundle.propellers.length > 0 && !isLand;
+  const kind = isLand ? "vehicle.land" : isAir ? "vehicle.air" : "prop";
+  return {
+    schema: ASSET_DOCUMENT_SCHEMA_ID,
+    schemaVersion: 1,
+    manifest: {
+      schema: ASSET_MANIFEST_SCHEMA_ID,
+      schemaVersion: 1,
+      id,
+      revision: 1,
+      name: name.replace(/\.glb$/i, "") || "Imported GLB",
+      kind,
+      capabilities: isLand ? ["drivable"] : isAir ? ["flyable"] : [],
+      maker: { id: "world.raw-import", version: "1.0.0" },
+      compiler: { id: "world.raw-glb", version: "1.0.0" },
+      engine: { name: "@pinkaphant/kolmo", minVersion: "0.25.9" },
+      source: { recipe: { embeddedGlbBase64: bytesToBase64(bytes) }, blobs: [] },
+      artifacts: {
+        glb: { uri: `embedded:${id}`, digest, byteLength: bytes.byteLength, mediaType: "model/gltf-binary" },
+      },
+      validation: { status: "passed", issues: [] },
+    },
+  };
+}
+
+function embeddedBytes(document: AssetDocument): Uint8Array | null {
+  if (!document.manifest.artifacts.glb.uri.startsWith("embedded:")) return null;
+  const encoded = document.manifest.source.recipe.embeddedGlbBase64;
+  if (typeof encoded !== "string") throw new Error(`Embedded asset ${document.manifest.id} lacks GLB bytes`);
+  return base64ToBytes(encoded);
+}
+
+export async function loadManifestWorldKhrAsset(keyOrUrl: string): Promise<LoadedWorldKhrAsset> {
+  const loaded = await loadVaultManifestGlbBundle(keyOrUrl);
+  try {
+    assertVehicleCapabilities(loaded.manifest);
+    const document: AssetDocument = {
+      schema: ASSET_DOCUMENT_SCHEMA_ID,
+      schemaVersion: 1,
+      manifest: {
+        ...loaded.manifest,
+        artifacts: { glb: { ...loaded.manifest.artifacts.glb, uri: loaded.artifactUrl } },
+      },
+    };
+    return describeWorldBundle(loaded.manifest.name ?? loaded.manifest.id, loaded.bundle, disposeKhrBundle, document, loaded.url);
+  } catch (error) {
+    disposeKhrBundle(loaded.bundle);
+    throw error;
+  }
+}
+
+export async function loadWorldAssetDocument(documentInput: AssetDocument): Promise<LoadedWorldKhrAsset> {
+  const document = AssetDocumentSchema.parse(documentInput);
+  assertVehicleCapabilities(document.manifest);
+  const embedded = embeddedBytes(document);
+  if (embedded) {
+    const expected = document.manifest.artifacts.glb;
+    if (embedded.byteLength !== expected.byteLength || (await sha256Digest(embedded)) !== expected.digest) {
+      throw new Error(`Embedded GLB digest or byte length mismatch for ${document.manifest.id}`);
+    }
+    const bundle = await loadKhrGlb(new Uint8Array(embedded).buffer);
+    return describeWorldBundle(document.manifest.name ?? document.manifest.id, bundle, disposeKhrBundle, document);
+  }
+  const loaded = await loadAssetDocumentGlbBundle(document, { manifestUrl: undefined });
+  return describeWorldBundle(
+    document.manifest.name ?? document.manifest.id,
+    loaded.bundle,
+    disposeKhrBundle,
+    document,
+    loaded.url,
+  );
 }
 
 export async function loadCustomWorldKhrAsset(file: File): Promise<LoadedWorldKhrAsset> {
   const { glb, name } = await compileWorldAssetFileToGlb(file);
-  return describeWorldBundle(name, await loadKhrGlb(glb), disposeKhrBundle);
+  const bundle = await loadKhrGlb(glb);
+  try {
+    const document = await createEmbeddedDocument(name, glb, bundle);
+    return describeWorldBundle(name, bundle, disposeKhrBundle, document);
+  } catch (error) {
+    disposeKhrBundle(bundle);
+    throw error;
+  }
 }
 
 export interface WorldCarPreset {
@@ -61,14 +195,21 @@ export async function buildGarageWorldVehicle(presetId: string): Promise<LoadedW
   return describeWorldBundle(preset.label, bundle, disposeKhrBundle);
 }
 
-function describeWorldBundle(name: string, bundle: KhrAssetBundle, dispose: (bundle: KhrAssetBundle) => void): LoadedWorldKhrAsset {
+function describeWorldBundle(
+  name: string,
+  bundle: KhrAssetBundle,
+  dispose: (bundle: KhrAssetBundle) => void,
+  document?: AssetDocument,
+  manifestUrl?: string,
+): LoadedWorldKhrAsset {
   bundle.scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(bundle.scene);
   const sz = new THREE.Vector3(2, 2, 2);
   if (!box.isEmpty()) box.getSize(sz);
-  const isVehicle = bundle.wheels.length > 0 || bundle.propellers.length > 0;
+  const isVehicle = document?.manifest.kind.startsWith("vehicle.") ?? (bundle.wheels.length > 0 || bundle.propellers.length > 0);
+  let disposed = false;
   return {
-    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    id: document ? sceneAssetKey(document) : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     name: name.replace(/\.glb$/i, ""),
     kind: isVehicle ? "vehicle" : "assembly",
     bundle,
@@ -77,7 +218,13 @@ function describeWorldBundle(name: string, bundle: KhrAssetBundle, dispose: (bun
       Number(sz.y.toFixed(2)),
       Number(sz.z.toFixed(2)),
     ],
-    dispose: () => dispose(bundle),
+    ...(document ? { document } : {}),
+    ...(manifestUrl ? { manifestUrl } : {}),
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      dispose(bundle);
+    },
   };
 }
 

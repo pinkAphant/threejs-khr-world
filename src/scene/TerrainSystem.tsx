@@ -22,6 +22,7 @@ import {
   type TerrainChunkBuilt,
 } from "../core/kolmogorov";
 import { makeOpId, useEditorStore } from "../ecs/world";
+import { sceneAssetForEntity, isVehicleEntity, useSceneStore } from "../core/sceneStore";
 import {
   createFlatTerrainMaterial,
   createInlandWaterMaterial,
@@ -194,8 +195,8 @@ export function TerrainSystem({
   const roadSnap = useEditorStore((s) => s.roadSnap);
   const closeRoadSpline = useEditorStore((s) => s.closeRoadSpline);
   const activeHouseRecipe = useEditorStore((s) => s.activeHouseRecipe);
-  const placedAssemblies = useEditorStore((s) => s.placedAssemblies);
-  const customAssemblyAssets = useEditorStore((s) => s.customAssemblyAssets);
+  const scene = useSceneStore((s) => s.scene);
+  const sceneAssets = useSceneStore((s) => s.assets);
   const colliderVersion = useEditorStore((s) => s.colliderVersion);
   const exportGlbNonce = useEditorStore((s) => s.exportGlbNonce);
   const pushOp = useEditorStore((s) => s.pushOp);
@@ -708,11 +709,19 @@ export function TerrainSystem({
       <C12BatchRenderer batches={built.c12Batches} />
 
       {/* Imported KHR assemblies are local instances with independent physics ownership. */}
-      {placedAssemblies.map((placed) => {
-        const asset = customAssemblyAssets[placed.assetId];
-        return asset ? (
-          <PlacedKhrAssembly key={placed.id} sourceBundle={asset.bundle} position={placed.pos} rotY={placed.rotY} />
-        ) : null;
+      {scene.entities.filter((entity) => !isVehicleEntity(scene, entity)).map((entity) => {
+        const key = sceneAssetForEntity(scene, entity);
+        const asset = key ? sceneAssets[key] : undefined;
+        if (!asset) return null;
+        const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(...entity.transform.rotation));
+        return (
+          <PlacedKhrAssembly
+            key={entity.id}
+            sourceBundle={asset.bundle}
+            position={entity.transform.position}
+            rotation={[euler.x, euler.y, euler.z]}
+          />
+        );
       })}
 
       {/* Explicit User-Stamped Structures */}
