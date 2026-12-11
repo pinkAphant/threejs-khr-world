@@ -12,7 +12,7 @@ import {
   KHR_HEIGHTFIELD_FLAGS,
   transposeHeightfieldForRapier,
   type HeightfieldLayout,
-} from "@khr3/world";
+} from "@khr3/world/terrain";
 
 export interface KhrHeightfieldProps extends Omit<RigidBodyProps, "type" | "colliders" | "ref"> {
   readonly ref?: React.Ref<RapierRigidBody>;

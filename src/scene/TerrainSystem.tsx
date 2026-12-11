@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { acceleratedRaycast, MeshBVH } from "three-mesh-bvh";
 import { exportKhrGlb } from "@khr3/core";
-import { createHeightfieldGeometry } from "@khr3/world";
+import { createHeightfieldGeometry } from "@khr3/world/terrain";
 import { KhrHeightfield } from "./KhrHeightfield";
 import { instanceBatches, poseToFloat, poseToJSON, SIDE_METRES, STOREY_METRES } from "@khr3/c12";
 import { roadFromPoints } from "@khr3/roads";
